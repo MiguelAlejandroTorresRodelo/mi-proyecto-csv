@@ -1,0 +1,40 @@
+version: "3.8"
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=${AWS_REGION}
+      - SQS_QUEUE_URL=${SQS_QUEUE_URL}
+      - REDIS_HOST=redis
+    depends_on:
+      - redis
+
+  worker:
+    build: ./worker
+    environment:
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=${AWS_REGION}
+      - SQS_QUEUE_URL=${SQS_QUEUE_URL}
+      - REDIS_HOST=redis
+    depends_on:
+      - redis
+    deploy:
+      replicas: 3
+
+  redis:
+    image: redis:6
+    ports:
+      - "6379:6379"
+
+  localstack:
+    image: localstack/localstack
+    environment:
+      - SERVICES=sqs
+      - DEFAULT_REGION=${AWS_REGION}
+    ports:
+      - "4566:4566"
