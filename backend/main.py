@@ -1,29 +1,45 @@
-from fastapi import FastAPI, UploadFile, Form
+from fastapi import FastAPI, UploadFile
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import StreamingResponse
-import uuid, boto3, os
+import uuid
+import boto3
+import json
+import asyncio
+import os
 from task_store import set_status, get_status
 
 app = FastAPI()
 
-sqs = boto3.client("sqs",
-    region_name=os.getenv("AWS_REGION"),
-    aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-    aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY")
-)
-queue_url = os.getenv("SQS_QUEUE_URL")
+#app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
 
-@app.post("/upload-csv/")
+# Config desde entorno
+SQS_ENDPOINT = os.getenv("SQS_ENDPOINT", "http://elasticmq:9324")
+QUEUE_URL = os.getenv("SQS_QUEUE_URL", "http://elasticmq:9324/000000000000/my-queue")
+AWS_REGION = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
+AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "test")
+AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "test")
+
+sqs = boto3.client(
+    "sqs",
+    endpoint_url=SQS_ENDPOINT,
+    region_name=AWS_REGION,
+    aws_access_key_id=AWS_ACCESS_KEY_ID,
+    aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
+)
+
+DATA_DIR = "/data"
+os.makedirs(DATA_DIR, exist_ok=True)
+
+@app.api_route("/upload-csv/", methods=["POST", "GET", "PUT", "DELETE", "OPTIONS"])
 async def upload_csv(file: UploadFile):
     task_id = str(uuid.uuid4())
-    filepath = f"/tmp/{task_id}.csv"
+    filepath = os.path.join(DATA_DIR, f"{task_id}.csv")
     with open(filepath, "wb") as f:
         f.write(await file.read())
-
     set_status(task_id, "pending")
-
     sqs.send_message(
-        QueueUrl=queue_url,
-        MessageBody=str({"task_id": task_id, "file_path": filepath})
+        QueueUrl=QUEUE_URL,
+        MessageBody=json.dumps({"task_id": task_id, "file_path": filepath})
     )
     return {"task_id": task_id}
 
@@ -36,4 +52,5 @@ async def task_status(task_id: str):
                 yield f"data: {status}\n\n"
                 if status in ["completed", "error"]:
                     break
+            await asyncio.sleep(1)
     return StreamingResponse(event_generator(), media_type="text/event-stream")

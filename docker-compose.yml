@@ -1,40 +1,81 @@
-version: "3.8"
 services:
+  elasticmq:
+    image: softwaremill/elasticmq:latest
+    ports:
+      - "9324:9324"
+    environment:
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_REGION=us-east-1
+
+  redis:
+    image: redis:6
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
   backend:
     build: ./backend
     ports:
       - "8000:8000"
+    volumes:
+      - ./data:/data
     environment:
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-      - AWS_REGION=${AWS_REGION}
-      - SQS_QUEUE_URL=${SQS_QUEUE_URL}
+      - SQS_ENDPOINT=http://elasticmq:9324
+      - SQS_QUEUE_URL=http://elasticmq:9324/000000000000/my-queue
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=us-east-1
       - REDIS_HOST=redis
     depends_on:
-      - redis
+      elasticmq:
+        condition: service_started
+      redis:
+        condition: service_healthy
 
-  worker:
+  worker1:
     build: ./worker
+    volumes:
+      - ./data:/data
     environment:
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-      - AWS_REGION=${AWS_REGION}
-      - SQS_QUEUE_URL=${SQS_QUEUE_URL}
+      - SQS_ENDPOINT=http://elasticmq:9324
+      - SQS_QUEUE_URL=http://elasticmq:9324/000000000000/my-queue
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=us-east-1
       - REDIS_HOST=redis
     depends_on:
+      - elasticmq
       - redis
-    deploy:
-      replicas: 3
 
-  redis:
-    image: redis:6
-    ports:
-      - "6379:6379"
-
-  localstack:
-    image: localstack/localstack
+  worker2:
+    build: ./worker
+    volumes:
+      - ./data:/data
     environment:
-      - SERVICES=sqs
-      - DEFAULT_REGION=${AWS_REGION}
-    ports:
-      - "4566:4566"
+      - SQS_ENDPOINT=http://elasticmq:9324
+      - SQS_QUEUE_URL=http://elasticmq:9324/000000000000/my-queue
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=us-east-1
+      - REDIS_HOST=redis
+    depends_on:
+      - elasticmq
+      - redis
+
+  worker3:
+    build: ./worker
+    volumes:
+      - ./data:/data
+    environment:
+      - SQS_ENDPOINT=http://elasticmq:9324
+      - SQS_QUEUE_URL=http://elasticmq:9324/000000000000/my-queue
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=us-east-1
+      - REDIS_HOST=redis
+    depends_on:
+      - elasticmq
+      - redis

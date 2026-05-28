@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Procesador CSV</title>
+</head>
+<body>
+    <h1>Procesador CSV Cloud Native</h1>
+    <input type="file" id="fileInput" accept=".csv">
+    <button id="uploadBtn">Subir</button>
+    <div id="status"></div>
+    <script>
+        const uploadBtn = document.getElementById('uploadBtn');
+        const fileInput = document.getElementById('fileInput');
+        const statusDiv = document.getElementById('status');
+
+        uploadBtn.addEventListener('click', async () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+            const formData = new FormData();
+            formData.append('file', file);
+            statusDiv.innerHTML = 'Subiendo...';
+            const res = await fetch('/upload-csv/', { method: 'POST', body: formData });
+            const { task_id } = await res.json();
+            statusDiv.innerHTML = `Task ID: ${task_id}<br>Estado: pendiente`;
+            const evtSource = new EventSource(`/task-status/${task_id}`);
+            evtSource.onmessage = (e) => {
+                statusDiv.innerHTML = `Task ID: ${task_id}<br>Estado: ${e.data}`;
+                if (e.data === 'completed') evtSource.close();
+            };
+        });
+    </script>
+</body>
+</html>
