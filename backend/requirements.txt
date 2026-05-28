@@ -3,3 +3,4 @@ uvicorn[standard]
 boto3
 redis
 python-multipart
+fastapi-cors

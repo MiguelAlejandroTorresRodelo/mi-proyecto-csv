@@ -1,5 +1,5 @@
 from fastapi import FastAPI, UploadFile
-from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 import uuid
 import boto3
@@ -10,7 +10,14 @@ from task_store import set_status, get_status
 
 app = FastAPI()
 
-#app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+# Configurar CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Permite todas las origins (para desarrollo)
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Config desde entorno
 SQS_ENDPOINT = os.getenv("SQS_ENDPOINT", "http://elasticmq:9324")
@@ -30,7 +37,7 @@ sqs = boto3.client(
 DATA_DIR = "/data"
 os.makedirs(DATA_DIR, exist_ok=True)
 
-@app.api_route("/upload-csv/", methods=["POST", "GET", "PUT", "DELETE", "OPTIONS"])
+@app.post("/upload-csv/")
 async def upload_csv(file: UploadFile):
     task_id = str(uuid.uuid4())
     filepath = os.path.join(DATA_DIR, f"{task_id}.csv")
